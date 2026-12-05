@@ -4,8 +4,8 @@
  * ================================================================ */
 window.YEO_CONFIG = {
   // Apps Script 웹앱 주소 (배포 후 붙여넣기). 비워 두면 이 기기에만 저장되는 '연습 모드'.
-  SCRIPT_URL: '',
-
+SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzjESnEYWgE__6ERaxHEzy6avEWoKFAB48875sfaSU1IM_FSfCjjM-ub12iIBRG5TL-/exec',
+  
   RECORDERS: ['나', '동생', '아빠'],
 
   TARGET_KCAL: 170, // 하루 목표
