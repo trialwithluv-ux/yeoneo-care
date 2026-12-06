@@ -37,7 +37,7 @@
     { name: '흰 도자기', re: /흰\s*도자기|흰\s*그릇/, g: 310 },
     { name: '플라스틱 밥통', re: /플라스틱(\s*밥통)?/, g: 30 },
     { name: '꽃 도자기', re: /꽃\s*도자기|꽃\s*그릇/, g: 505 },
-    { name: '새 밥그릇', re: /새\s*밥그릇|새\s*그릇/, g: 200 }
+    { name: '새 밥그릇', re: /새\s*(밥\s*그릇|그릇|도자기)/, g: 200 }
   ];
 
   var NOT_EATEN = /안\s*먹|거부|못\s*먹|다\s*남김|전부\s*남김|거의\s*(안|남김|다\s*남)|핥기만|핥다가|핥음|싫다/;
@@ -92,6 +92,7 @@
     var nowMin = p.h * 60 + p.mi;
     var t = parseTime(text);
     var date, time, auto = false;
+    var ed = explicitDate(text, p);
     if (t) {
       time = pad(t.h) + ':' + pad(t.m);
       var tMin = t.h * 60 + t.m;
@@ -115,7 +116,17 @@
       date = addDays(base, -1);
       if (p.h < 5 && /어젯밤|어제\s*밤/.test(text)) date = base;
     }
+    if (ed) { date = ed; if (auto) { time = ''; auto = false; } }
     return { date: date, time: time, autoTime: auto };
+  }
+
+  var DATE_RE = /(^|[^\d.\/a-zA-Z])(1[0-2]|0?[1-9])\s*(?:\/|월\s*)(3[01]|[12]\d|0?[1-9])(?:\s*일)?(?![\d.\/a-zA-Z]|\s*(포|그릇|그룻|알|개|스푼|봉|입|캔|g))/;
+  function explicitDate(text, p) {
+    var m = text.match(DATE_RE);
+    if (!m) return null;
+    var mo = +m[2], d = +m[3], y = p.y;
+    if (mo > p.mo + 6) y -= 1; // 1월에 12월 날짜를 적으면 작년
+    return y + '-' + pad(mo) + '-' + pad(d);
   }
 
   // 정렬용: 05시 전은 24시 이후로
@@ -128,6 +139,11 @@
 
   // ---------- 양 ----------
   function amountIn(seg) {
+    var pk = seg.match(/(1\s*\/\s*2|반|한|\d*\.?\d+)\s*포/); // P/a 한 포 ≈ 10g
+    if (pk && !/\d\s*(g|그램)/i.test(seg)) {
+      var v = /1\s*\/\s*2|반/.test(pk[1]) ? 0.5 : pk[1] === '한' ? 1 : num(pk[1]);
+      return { g: round1(v * 10) };
+    }
     var m = seg.match(/(\d*\.?\d+)\s*(g|그램|그람)(?![a-z])/i);
     if (m) return { g: num(m[1]) };
     m = seg.match(/(\d*\.?\d+)\s*그[릇룻]/);
@@ -155,9 +171,12 @@
   }
 
   // "캔 20 + 고구마 10 섞어서 11 남김" / "… 18 먹음" / "… 60% 먹음"
+  var TOTAL_RE = /(=|→|->|중에?서?|그\s*중)\s*(\d*\.?\d+)\s*(g|%)?\s*(정도\s*)?(먹|남)/;
   function parseMix(text) {
-    if (!/섞/.test(text)) return null;
-    var head = text.split(/섞/)[0];
+    var mixWord = /섞/.test(text), tot = text.match(TOTAL_RE);
+    if (!mixWord && !tot) return null;
+    var splitAt = mixWord ? text.indexOf('섞') : tot.index;
+    var head = text.slice(0, splitAt);
     var lp = head.lastIndexOf('(');
     if (lp >= 0) head = head.slice(lp + 1);
     var parts = [];
@@ -168,7 +187,7 @@
     }
     if (parts.length < 2) return null;
     var given = parts.reduce(function (s, p) { return s + p.g; }, 0);
-    var tail = text.slice(text.indexOf('섞'));
+    var tail = text.slice(splitAt);
     var eaten = null, mm;
     if ((mm = tail.match(/(\d*\.?\d+)\s*%\s*(먹|정도)/))) eaten = given * num(mm[1]) / 100;
     else if ((mm = tail.match(/(\d*\.?\d+)\s*g?\s*(남|남김|남음|남았)/))) eaten = given - num(mm[1]);
@@ -181,24 +200,38 @@
   }
 
   // "흰 도자기에 20g 줬고 318g 남았어" → 12g
+  // "캔 18g + 고구마 10g 줬는데 새 도자기째 215g 남음" → 그릇 200g 빼고 남은 15g을 비율대로
   function parseGiven(text) {
-    var g = text.match(/(\d*\.?\d+)\s*g?\s*(줬|주고|줌|준)/);
     var r = text.match(/(\d*\.?\d+)\s*g?\s*(남|남았|남음|남김)/);
-    if (!g || !r) return null;
-    var given = num(g[1]), remain = num(r[1]), bowl = null;
+    if (!r) return null;
+    var bowl = null;
     for (var i = 0; i < BOWLS.length; i++) if (BOWLS[i].re.test(text)) { bowl = BOWLS[i]; break; }
-    var left = remain;
-    var note = '';
+    var giveAt = text.search(/줬|주고|줌|준\s|준$/);
+    if (giveAt < 0 && !bowl) return null;
+    var cut = giveAt >= 0 ? giveAt : r.index;
+    var head = text.slice(0, cut).replace(r[0], ' ').replace(/밥\s*그릇|밥통|흰\s*도자기|꽃\s*도자기|새\s*도자기|플라스틱/g, ' ');
+    var parts = [], re = /([가-힣a-zA-Z\/\s]*?)\s*(\d*\.?\d+)\s*(g|그램)?/g, m, lastFood = null;
+    while ((m = re.exec(head))) {
+      if (!m[2]) break;
+      var f = findFood(m[1]) || lastFood;
+      lastFood = f;
+      parts.push({ food: f, g: num(m[2]) });
+    }
+    if (!parts.length) return null;
+    var dflt = findFood(head) || FOOD_BY_KEY.hepatic;
+    parts.forEach(function (p) { if (!p.food) p.food = dflt; });
+    var given = parts.reduce(function (s2, p) { return s2 + p.g; }, 0);
+    var remain = num(r[1]), left = remain, note = '';
     if (bowl && remain >= bowl.g) { left = remain - bowl.g; note = bowl.name + ' ' + bowl.g + 'g 빼고 계산'; }
     else if (!bowl && remain > given) {
-      // 그릇 이름 없이 그릇 포함 무게를 적은 경우: 가장 그럴듯한 그릇을 찾는다
       var best = null;
       BOWLS.forEach(function (b) { var l = remain - b.g; if (l >= 0 && l <= given && (!best || l < best.l)) best = { b: b, l: l }; });
       if (best) { left = best.l; note = best.b.name + ' ' + best.b.g + 'g로 보고 계산'; } else return null;
     }
+    left = Math.min(left, given);
     var eaten = Math.max(0, given - left);
-    var food = findFood(text.replace(/밥\s*그릇|밥통/g, '')) || FOOD_BY_KEY.hepatic;
-    return [mkItem(food, eaten, given + 'g 주고 ' + round1(left) + 'g 남음' + (note ? ' · ' + note : ''))];
+    var desc = given + 'g 주고 ' + round1(left) + 'g 남음' + (note ? ' · ' + note : '');
+    return parts.map(function (p) { return mkItem(p.food, eaten * p.g / given, desc); });
   }
 
   function parseFoods(text) {
@@ -209,7 +242,7 @@
     var items = [];
     // 문장 전체가 '안 먹음'이면 (명시적 'Ng 먹음' 없을 때) 모두 0g
     var allNot = NOT_EATEN.test(text) && !/\d\s*g?\s*(먹음|먹었|먹고)/.test(text.replace(/안\s*먹/g, ''));
-    var segs = text.split(/\s*\+\s*|,\s*|\s+그리고\s+|\s*\/\s*(?![dDaA])/);
+    var segs = text.split(/\s*\+\s*|,\s*|\s+그리고\s+|(?<!\d)\s*\/\s*(?![dDaA\d])/);
     segs.forEach(function (seg) {
       var s = seg.replace(/밥\s*그릇|밥통|밥그릇/g, '');
       if (/(\d+)\s*알/.test(s) && /베가|약/.test(s) && !/고구마|치즈|사료|캔/.test(s)) return; // 약 조각
@@ -301,6 +334,7 @@
     // 시간 표기는 양 계산에서 빼기
     var body = clean.replace(/(^|[^\d.])(\d{1,2})\s*:\s*(\d{2})(?!\d)/g, '$1 ')
       .replace(/(오전|오후|아침|낮|저녁|밤|새벽)?\s*\d{1,2}\s*시\s*((\d{1,2})\s*분|반)?/g, ' ');
+    body = body.replace(DATE_RE, '$1 ');
     var weight = parseWeight(body);
     var bodyNoW = weight ? body.replace(/\d\.\d{1,3}\s*(kg|키로|킬로)?/i, ' ') : body;
     var r = {

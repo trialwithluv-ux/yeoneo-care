@@ -4,8 +4,8 @@
  * ================================================================ */
 window.YEO_CONFIG = {
   // Apps Script 웹앱 주소 (배포 후 붙여넣기). 비워 두면 이 기기에만 저장되는 '연습 모드'.
-SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzjESnEYWgE__6ERaxHEzy6avEWoKFAB48875sfaSU1IM_FSfCjjM-ub12iIBRG5TL-/exec',
-  
+  SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzjESnEYWgE__6ERaxHEzy6avEWoKFAB48875sfaSU1IM_FSfCjjM-ub12iIBRG5TL-/exec',
+
   RECORDERS: ['나', '동생', '아빠'],
 
   TARGET_KCAL: 170, // 하루 목표
@@ -59,10 +59,30 @@ SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbzjESnEYWgE__6ERaxHEzy6avEW
   /* ---------- 가이드 (클릭 시 사진 넘겨보기 / 동영상) ----------
    * 사진·영상은 media 폴더에 올리고 파일 이름을 적어 주세요. 예: ['media/feed-1.jpg', 'media/feed.mp4'] */
   GUIDES: [
-    { id: 'feed', title: '밥 주기', emoji: '🥣', media: [], tips: ['아침은 헤파틱 캔을 데워서 (물은 조금만)', '먹은 양은 g로 적기 — 그릇째 재면 그릇 이름도 같이', '밥그릇은 높인 것 사용'] },
-    { id: 'cheeseball', title: '치즈볼 만들기', emoji: '🧀', media: [], tips: ['찐 고구마 15~20g + 아기치즈 3g', '베가 1알을 가운데 넣고 동그랗게'] },
+    { id: 'feed', title: '밥 주기', emoji: '🥣', media: [
+      { src: 'IMG_5218.jpeg', caption: '① 냉동실에서 꺼내기 (왼쪽 위부터 차례대로)\n첫 번째 층은 20g, 그 뒤로는 다 18g' },
+      { src: 'IMG_5219.jpeg', caption: '② 뜨거운 물을 요만큼만 넣고 데굴데굴 고루 묻혀서 20초 데우기\n⚠️ 물이 많으면 절대 안 먹어요! 양 조절 꼭 하기' },
+      { src: 'IMG_5220.jpeg', caption: '③ 고구마 10g + P/a 한 포 (냉장고 2층 지퍼백 안) 짜서 넣고 10초 더 돌리기' },
+      { src: 'IMG_5222.jpeg', caption: '④ 잘 식혀서, 펼치지 말고 조금 고봉으로 쌓아서 주기' },
+      { src: 'IMG_5224.jpeg', caption: '⑤ 밥을 남기면 그릇째 저울에 올려서 이렇게 기록하기 (그릇 무게는 앱이 알아서 빼요)\n예) 캔 18g + 고구마 10g + P/a 10g 줬는데 새 도자기째 210g 남음\n다 먹었으면 → 캔 18g + 고구마 10g + P/a 10g 다 먹음' }
+    ], tips: [] },
+    { id: 'cheeseball', title: '치즈볼 만들기', emoji: '🧀', media: [
+      { src: 'KakaoTalk_20261206_050307642_04.jpg', caption: '베가 부수는 정도' },
+      { src: 'KakaoTalk_20261206_050307642_05.jpg', caption: '고구마 15~17g + 치즈 3~4g' },
+      { src: 'KakaoTalk_20261206_050307642_06.jpg', caption: '완성본 사이즈 참고' }
+    ], tips: ['찐 고구마 15~17g + 아기치즈 3~4g', '베가 1알을 부숴서 가운데 넣고 동그랗게'] },
     { id: 'teeth', title: '치카하기', emoji: '🪥', media: [], tips: [] },
-    { id: 'clothes', title: '산책 옷 입히기', emoji: '🧥', media: [], tips: [] }
+    { id: 'brush', title: '빗질', emoji: '🪮', media: [
+      { src: 'KakaoTalk_20261206_050320846.mp4', caption: '' }
+    ], tips: [] },
+    { id: 'clothes', title: '산책 옷 입히기', emoji: '🧥', media: [
+      { src: 'KakaoTalk_20261206_050307642.jpg', caption: '7도 이상: 1번 + 까만 패딩\n3~7도: 2번 + 까만 패딩\n0~3도: 2번 + 노랑 패딩 또는 3번 + 까만 패딩\n-5~0도: 3번 + 노랑 패딩' },
+      { src: 'KakaoTalk_20261206_050307642_01.jpg', caption: '다녀와서 입힐 잠옷들' },
+      { src: 'KakaoTalk_20261206_050307642_03.jpg', caption: '산책옷 패딩' }
+    ], tips: [] },
+    { id: 'daily', title: '매일 관리', emoji: '🧴', media: [
+      { src: 'KakaoTalk_20261206_050307642_07.jpg', caption: '빨간 약: 소독약 — 솜에 묻혀서 눈가 닦기\n흰색 큰 통: 귀 세정제 — 귀가 빨개지고 가려워할 때 솜에 묻혀서 닦아 주기\n안약: 하루 2번 (아침·저녁), 양쪽 한 방울씩\n안연고: 하루 1번, 양쪽\n아래 빗: 1번은 쓰는 빗 / 2번은 쓰지 마세요 / 3번은 얼굴 빗' }
+    ], tips: [] }
   ],
 
   // 그릇 무게 (g) — 입력할 때 자동 계산에 사용 (parser.js에도 같은 값)

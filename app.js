@@ -343,17 +343,34 @@
 
   /* ================= 가이드 ================= */
   function renderGuides() {
-    $('#guides').innerHTML = C.GUIDES.map(function (g, i) { return '<button class="guide" data-g="' + i + '"><span class="e">' + g.emoji + '</span>' + esc(g.title) + '</button>'; }).join('');
+    var box = $('#guides');
+    var ng = C.GUIDES.length, nc = ng === 6 ? 3 : Math.min(ng, 5); box.style.gridTemplateColumns = 'repeat(' + nc + ',minmax(0,1fr))'; box.style.gap = nc > 4 ? '6px' : '8px'; box.style.fontSize = nc > 4 ? '12.5px' : '';
+    box.innerHTML = C.GUIDES.map(function (g, i) { return '<button class="guide" data-g="' + i + '" style="font-size:inherit;aspect-ratio:auto;min-height:96px"><span class="e">' + g.emoji + '</span>' + esc(g.title) + '</button>'; }).join('');
   }
+  function mediaItem(m) { return typeof m === 'string' ? { src: m, caption: '' } : (m || {}); }
+  // 슬라이드쇼: 좌우 버튼, 점, 손가락으로 밀기
   function openGuide(i, k) {
-    var g = C.GUIDES[i]; k = k || 0;
-    var m = g.media[k], media;
-    if (!m) media = '<div class="ph">📷 사진·동영상 준비 중<br><span class="tiny">media 폴더에 올리면 여기서 넘겨볼 수 있어요</span></div>';
-    else if (/\.(mp4|mov|webm)$/i.test(m)) media = '<video src="' + esc(m) + '" controls playsinline></video>';
-    else media = '<img src="' + esc(m) + '" alt="' + esc(g.title) + ' ' + (k + 1) + '">';
-    var nav = g.media.length > 1 ? '<div class="mnav"><button data-gk="' + (k - 1) + '" ' + (k ? '' : 'disabled') + '>‹ 이전</button><span class="tiny muted">' + (k + 1) + ' / ' + g.media.length + '</span><button data-gk="' + (k + 1) + '" ' + (k < g.media.length - 1 ? '' : 'disabled') + '>다음 ›</button></div>' : '';
-    openModal('<h3>' + g.emoji + ' ' + esc(g.title) + '<button data-close>✕</button></h3><div class="media">' + media + '</div>' + nav + (g.tips.length ? '<ul class="tips">' + g.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : ''), function (sheet) {
+    var g = C.GUIDES[i], list = (g.media || []).map(mediaItem);
+    k = Math.max(0, Math.min(k || 0, list.length - 1));
+    var m = list[k], media;
+    if (!m || !m.src) media = '<div class="ph">📷 사진·동영상 준비 중<br><span class="tiny">저장소에 올리고 config.js에 파일 이름을 적으면 여기서 넘겨볼 수 있어요</span></div>';
+    else if (/\.(mp4|mov|webm|m4v)$/i.test(m.src)) media = '<video src="' + esc(m.src) + '" controls playsinline preload="metadata"></video>';
+    else media = '<img src="' + esc(m.src) + '" alt="' + esc(g.title) + ' ' + (k + 1) + '">';
+    var n = list.length;
+    var arrows = n > 1 ? '<button class="sl sl-l" data-gk="' + (k - 1) + '" ' + (k ? '' : 'disabled') + ' aria-label="이전">‹</button><button class="sl sl-r" data-gk="' + (k + 1) + '" ' + (k < n - 1 ? '' : 'disabled') + ' aria-label="다음">›</button>' : '';
+    var dots = n > 1 ? '<div class="dots">' + list.map(function (_, j) { return '<button data-gk="' + j + '" class="' + (j === k ? 'on' : '') + '" aria-label="' + (j + 1) + '번째"></button>'; }).join('') + '<span class="tiny muted">' + (k + 1) + ' / ' + n + '</span></div>' : '';
+    var cap = m && m.caption ? '<div class="cap">' + esc(m.caption).replace(/\n/g, '<br>') + '</div>' : '';
+    openModal('<style>.media .sl{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.85);font-size:24px;line-height:1;color:#1d2a33;box-shadow:0 1px 4px rgba(0,0,0,.25)}.media .sl:disabled{opacity:0;pointer-events:none}.media .sl-l{left:8px}.media .sl-r{right:8px}.dots{display:flex;gap:6px;justify-content:center;align-items:center;margin:10px 0 4px}.dots button{width:8px;height:8px;border-radius:50%;border:0;background:#d9d1ca;padding:0}.dots button.on{background:var(--navy);width:20px;border-radius:4px}.dots span{margin-left:6px}.cap{background:#f8f4f0;border-radius:12px;padding:10px 12px;margin-top:8px;font-size:14.5px;line-height:1.6}</style>' +
+      '<h3>' + g.emoji + ' ' + esc(g.title) + '<button data-close>✕</button></h3><div class="media" id="gMedia">' + media + arrows + '</div>' + dots + cap +
+      (g.tips && g.tips.length ? '<ul class="tips">' + g.tips.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' : ''), function (sheet) {
       sheet.querySelectorAll('[data-gk]').forEach(function (b) { b.onclick = function () { openGuide(i, +b.dataset.gk); }; });
+      var box = sheet.querySelector('#gMedia'), x0 = null;
+      box.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+      box.addEventListener('touchend', function (e) {
+        if (x0 == null) return;
+        var dx = e.changedTouches[0].clientX - x0; x0 = null;
+        if (Math.abs(dx) > 45) { var nk = k + (dx < 0 ? 1 : -1); if (nk >= 0 && nk < n) openGuide(i, nk); }
+      });
     });
   }
 
