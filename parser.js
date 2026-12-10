@@ -96,7 +96,7 @@
     if (t) {
       time = pad(t.h) + ':' + pad(t.m);
       var tMin = t.h * 60 + t.m;
-      if (t.h >= 24) date = addDays(today, -1);
+      if (t.h >= 24) date = p.h >= 12 ? today : addDays(today, -1); // 저녁에 적은 24:50은 오늘 밤, 새벽·오전에 적으면 어젯밤
       else if (t.h < 5) {
         // 새벽 시간: 지금이 새벽~오전이면 '어젯밤에 이어지는 하루'
         date = addDays(today, -1);
@@ -117,7 +117,7 @@
       if (p.h < 5 && /어젯밤|어제\s*밤/.test(text)) date = base;
     }
     if (ed) { date = ed; if (auto) { time = ''; auto = false; } }
-    return { date: date, time: time, autoTime: auto };
+    return { date: date, time: time, autoTime: auto, explicitDate: !!ed };
   }
 
   var DATE_RE = /(^|[^\d.\/a-zA-Z])(1[0-2]|0?[1-9])\s*(?:\/|월\s*)(3[01]|[12]\d|0?[1-9])(?:\s*일)?(?![\d.\/a-zA-Z]|\s*(포|그릇|그룻|알|개|스푼|봉|입|캔|g))/;
@@ -338,7 +338,7 @@
     var weight = parseWeight(body);
     var bodyNoW = weight ? body.replace(/\d\.\d{1,3}\s*(kg|키로|킬로)?/i, ' ') : body;
     var r = {
-      date: dt.date, time: dt.time, autoTime: dt.autoTime, text: clean,
+      date: dt.date, time: dt.time, autoTime: dt.autoTime, explicitDate: dt.explicitDate, text: clean,
       items: weight ? [] : parseFoods(bodyNoW),
       meds: parseMeds(bodyNoW),
       events: parseEvents(bodyNoW),

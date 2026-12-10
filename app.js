@@ -242,34 +242,48 @@
     return h.join('');
   }
 
+  // 여러 줄로 적으면 줄마다 따로 기록. 날짜를 적은 줄 아래로는 같은 날짜를 이어서 사용.
   function currentParse() {
-    var txt = $('#inp').value.trim();
-    if (!txt) return null;
-    var r = P.parse(txt, new Date());
-    if (state.dateOverride) r.date = state.dateOverride;
-    return r;
+    var lines = $('#inp').value.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lines.length) return [];
+    var now = new Date(), carry = null;
+    return lines.map(function (line) {
+      var r = P.parse(line, now);
+      if (r.explicitDate) carry = r.date;
+      else if (carry) r.date = carry;
+      if (state.dateOverride) r.date = state.dateOverride;
+      return r;
+    });
   }
   function renderPreview() {
-    var pv = $('#preview'), r = currentParse();
-    if (!r) { pv.classList.remove('show'); state.dateOverride = null; return; }
-    var td = today(), yd = P.addDays(td, -1);
-    var c = chipsHtml(r) || '<span class="pill">📝 메모</span>';
-    var warn = '';
-    if (r.items.some(function (i) { return i.grams == null; })) warn = '양(g)을 적으면 칼로리가 계산돼요. 예) 헤파틱 캔 13g';
-    pv.innerHTML = '<div class="when">📅 <button data-d="' + td + '" class="' + (r.date === td ? 'on' : '') + '">오늘 ' + td.slice(5).replace('-', '/') + '</button><button data-d="' + yd + '" class="' + (r.date === yd ? 'on' : '') + '">어제 ' + yd.slice(5).replace('-', '/') + '</button>' +
-      (r.date !== td && r.date !== yd ? '<b>' + r.date + '</b>' : '') + ' · 🕐 ' + r.time + (r.autoTime ? ' (보낸 시간)' : '') + '</div><div class="row">' + c + '</div>' + (warn ? '<div class="warnline">' + warn + '</div>' : '');
+    var pv = $('#preview'), rs = currentParse();
+    if (!rs.length) { pv.classList.remove('show'); state.dateOverride = null; return; }
+    var td = today(), yd = P.addDays(td, -1), d0 = rs[0].date;
+    var allSame = rs.every(function (r) { return r.date === d0; });
+    var warn = rs.some(function (r) { return r.items.some(function (i) { return i.grams == null; }); }) ? '양(g)을 적으면 칼로리가 계산돼요. 예) 헤파틱 캔 13g' : '';
+    var head = '<div class="when">📅 <button data-d="' + td + '" class="' + (allSame && d0 === td ? 'on' : '') + '">오늘 ' + td.slice(5).replace('-', '/') + '</button><button data-d="' + yd + '" class="' + (allSame && d0 === yd ? 'on' : '') + '">어제 ' + yd.slice(5).replace('-', '/') + '</button>' +
+      (rs.length > 1 ? ' · <b>' + rs.length + '건</b>' : '') + '</div>';
+    var body = rs.map(function (r) {
+      var dlab = r.date === td ? '' : (r.date === yd ? '어제 ' : r.date.slice(5).replace('-', '/') + ' ');
+      return '<div class="row" style="margin:4px 0"><span class="tiny muted" style="min-width:64px">🕐 ' + dlab + (r.time || '시간 없음') + (r.autoTime ? '<br>(보낸 시간)' : '') + '</span>' + (chipsHtml(r) || '<span class="pill">📝 메모</span>') + '</div>';
+    }).join('');
+    pv.innerHTML = head + body + (warn ? '<div class="warnline">' + warn + '</div>' : '') + (rs.length > 1 ? '<div class="tiny muted" style="margin-top:6px">한 줄에 하나씩 따로 저장돼요.</div>' : '');
     pv.classList.add('show');
   }
   function submit() {
-    var r = currentParse();
-    if (!r) return;
-    var rec = { id: uid(), date: r.date, time: r.time, ts: new Date().toISOString(), who: state.who, text: r.text, category: r.category, items: r.items, meds: r.meds, events: r.events, weight: r.weight || '' };
-    state.records.push(normalize(JSON.parse(JSON.stringify(rec))));
+    var rs = currentParse();
+    if (!rs.length) return;
+    var ts = new Date().toISOString();
+    var recs = rs.map(function (r) {
+      return { id: uid(), date: r.date, time: r.time, ts: ts, who: state.who, text: r.text, category: r.category, items: r.items, meds: r.meds, events: r.events, weight: r.weight || '' };
+    });
+    recs.forEach(function (rec) { state.records.push(normalize(JSON.parse(JSON.stringify(rec)))); });
     dayCache = null;
     $('#inp').value = ''; state.dateOverride = null; autoGrow(); renderPreview();
     renderAll();
-    toast('기록했어요 · ' + (r.date === today() ? '오늘' : r.date.slice(5)) + ' ' + r.time);
-    send('add', { record: rec });
+    var r = rs[0];
+    toast(recs.length > 1 ? recs.length + '건 기록했어요' : '기록했어요 · ' + (r.date === today() ? '오늘' : r.date.slice(5)) + ' ' + (r.time || ''));
+    recs.forEach(function (rec) { send('add', { record: rec }); });
   }
 
   /* ================= 오늘 카드 ================= */
@@ -595,7 +609,8 @@
     $('#whoBox').addEventListener('click', function (e) { var b = e.target.closest('[data-w]'); if (!b) return; state.who = b.dataset.w; LS.set('yeo_who', state.who); renderWho(); });
     $('#quick').addEventListener('click', function (e) { var b = e.target.closest('[data-q]'); if (b) insertQuick(+b.dataset.q); });
     $('#inp').addEventListener('input', function () { autoGrow(); renderPreview(); });
-    $('#inp').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+    var touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+    $('#inp').addEventListener('keydown', function (e) { if (!touch && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
     $('#btnSend').addEventListener('click', submit);
     $('#preview').addEventListener('click', function (e) { var b = e.target.closest('[data-d]'); if (b) { state.dateOverride = b.dataset.d; renderPreview(); } });
     $('#checks').addEventListener('click', function (e) { var c = e.target.closest('.ck'); if (c) toggleCheck(c.dataset.id, c.dataset.done === '1'); });
