@@ -332,27 +332,96 @@
     });
     return n;
   }
+  // 그날 체크리스트 항목별 완료 여부 (기록에서 자동 + 직접 체크)
+  function checkStatus(date) {
+    var list = checklistFor(date), counts = {};
+    list.forEach(function (it) {
+      var manual = state.checks[date + '|' + it.id];
+      if (it.key && counts[it.key] == null) counts[it.key] = keyCount(date, it.key);
+      it.auto = it.key ? counts[it.key] > it.n : false;
+      it.manual = manual;
+      it.done = manual === undefined ? it.auto : manual;
+    });
+    return list;
+  }
   function renderChecks() {
     var date = today();
     $('#ckDate').textContent = dLabel(date) + (date >= C.SCHEDULE_FROM && date <= C.SCHEDULE_TO ? ' · 여행 일정표' : '');
-    var list = checklistFor(date), counts = {};
-    var html = SLOTS.map(function (s) {
+    var list = checkStatus(date);
+    $('#checks').innerHTML = SLOTS.map(function (s) {
       var its = list.filter(function (i) { return i.slot === s; });
       return '<div class="slot"><h3>' + s + '</h3>' + (its.length ? its.map(function (it) {
-        var manual = state.checks[date + '|' + it.id];
-        if (it.key && counts[it.key] == null) counts[it.key] = keyCount(date, it.key);
-        var auto = it.key ? counts[it.key] > it.n : false;
-        var done = manual === undefined ? auto : manual;
-        return '<div class="ck ' + (done ? 'done' : '') + '" data-id="' + esc(it.id) + '" data-done="' + (done ? 1 : 0) + '"><span class="box">' + (done ? '✓' : '') + '</span><span><span class="txt">' + esc(it.t) + '</span>' + (auto && manual === undefined ? '<span class="auto">기록에서 자동 체크</span>' : '') + '</span></div>';
+        return '<div class="ck ' + (it.done ? 'done' : '') + '" data-id="' + esc(it.id) + '" data-date="' + date + '" data-done="' + (it.done ? 1 : 0) + '"><span class="box">' + (it.done ? '✓' : '') + '</span><span><span class="txt">' + esc(it.t) + '</span>' + (it.auto && it.manual === undefined ? '<span class="auto">기록에서 자동 체크</span>' : '') + '</span></div>';
       }).join('') : '<div class="none">—</div>') + '</div>';
     }).join('');
-    $('#checks').innerHTML = html;
   }
-  function toggleCheck(id, cur) {
-    var date = today(), val = !cur;
+  function toggleCheck(id, cur, date) {
+    date = date || today();
+    var val = !cur;
     state.checks[date + '|' + id] = val;
     renderChecks();
+    if (state.tab === 'log') renderLog();
     send('check', { check: { date: date, key: id, val: val, who: state.who } });
+  }
+
+  /* ---------- 기록 탭: 그날 체크리스트 + 모아보기 ---------- */
+  function ensureLogBoxes() {
+    if ($('#logChecks')) return;
+    var st = document.createElement('style');
+    st.textContent = '.lck{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}.lck .sl{font-size:12px;color:var(--ink2);font-weight:700;margin:6px 0 2px;grid-column:1/-1}.lck .it{display:flex;gap:7px;align-items:flex-start;font-size:13.5px;padding:4px 0;cursor:pointer}.lck .bx{flex:none;width:18px;height:18px;border-radius:5px;border:2px solid #c9c0b8;display:grid;place-items:center;font-size:11px;margin-top:1px}.lck .it.done .bx{background:var(--teal);border-color:var(--teal);color:#fff}.lck .it.miss .tx2{color:var(--bad)}.lck .au{display:block;font-size:10.5px;color:var(--ink3)}' +
+      '.ach-top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}.ach-row{display:grid;grid-template-columns:62px 1fr 44px;gap:8px;align-items:center;padding:8px 2px;border-bottom:1px solid #f0ebe6;cursor:pointer}.ach-row:last-child{border-bottom:0}.ach-row .dd{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}.ach-row .dd small{display:block;font-weight:500;color:var(--ink3);font-size:11px}.ach-bar{height:8px;border-radius:4px;background:#f0e9e3;overflow:hidden}.ach-bar i{display:block;height:100%;border-radius:4px;background:var(--teal)}.ach-row .miss{font-size:11.5px;color:var(--bad);margin-top:3px;line-height:1.35}.ach-row .nn{text-align:right;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink2)}.ach-row.sel{background:#fbf7f3}.ach-row .ok{font-size:11.5px;color:var(--teal);margin-top:3px}.topmiss{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}';
+    document.head.appendChild(st);
+    var sum = $('#logSum');
+    var h1 = document.createElement('h2'); h1.innerHTML = '체크리스트 <small id="lckN"></small>';
+    var c1 = document.createElement('div'); c1.className = 'card'; c1.id = 'logChecks';
+    sum.after(h1); h1.after(c1);
+    var tlCard = $('#tl').parentNode;
+    var h2 = document.createElement('h2'); h2.innerHTML = '체크리스트 모아보기 <small>누르면 그날로</small>';
+    var c2 = document.createElement('div'); c2.className = 'card'; c2.id = 'achBox';
+    tlCard.after(h2); h2.after(c2);
+    c1.addEventListener('click', function (e) { var it = e.target.closest('[data-id]'); if (it) toggleCheck(it.dataset.id, it.dataset.done === '1', it.dataset.date); });
+    c2.addEventListener('click', function (e) { var r = e.target.closest('[data-day]'); if (r) { state.logDate = r.dataset.day; renderLog(); window.scrollTo({ top: 0, behavior: 'smooth' }); } });
+  }
+  function renderLogChecks(d) {
+    var td = today(), box = $('#logChecks');
+    if (d < C.SCHEDULE_FROM) { $('#lckN').textContent = ''; box.innerHTML = '<div class="empty" style="padding:6px">체크리스트는 ' + (+C.SCHEDULE_FROM.slice(5, 7)) + '/' + (+C.SCHEDULE_FROM.slice(8)) + '부터 있어요</div>'; return; }
+    var list = checkStatus(d), done = list.filter(function (i) { return i.done; }).length;
+    $('#lckN').textContent = done + ' / ' + list.length + ' 완료' + (d === td ? ' · 진행 중' : '');
+    var past = d < td, h = '<div class="lck">';
+    SLOTS.forEach(function (s) {
+      var its = list.filter(function (i) { return i.slot === s; });
+      if (!its.length) return;
+      h += '<div class="sl">' + s + '</div>' + its.map(function (it) {
+        return '<div class="it ' + (it.done ? 'done' : past ? 'miss' : '') + '" data-id="' + esc(it.id) + '" data-date="' + d + '" data-done="' + (it.done ? 1 : 0) + '"><span class="bx">' + (it.done ? '✓' : '') + '</span><span><span class="tx2">' + esc(it.t) + '</span>' + (it.auto && it.manual === undefined ? '<span class="au">기록에서 자동 체크</span>' : '') + '</span></div>';
+      }).join('');
+    });
+    box.innerHTML = h + '</div><div class="tiny muted" style="margin-top:8px">지난 날짜도 눌러서 체크/해제할 수 있어요.</div>';
+  }
+  function renderAchievements(sel) {
+    var td = today(), days = [];
+    for (var d = C.SCHEDULE_FROM; d <= td; d = P.addDays(d, 1)) days.push(d);
+    var box = $('#achBox');
+    if (!days.length) { box.innerHTML = '<div class="empty">아직 체크리스트 기간 전이에요</div>'; return; }
+    var tot = 0, dn = 0, missCnt = {}, perfect = 0, finished = 0;
+    var rows = days.slice().reverse().map(function (d) {
+      var list = checkStatus(d), done = list.filter(function (i) { return i.done; });
+      var miss = list.filter(function (i) { return !i.done; });
+      if (d < td) {
+        finished++; tot += list.length; dn += done.length;
+        if (!miss.length) perfect++;
+        miss.forEach(function (i) { var k = i.t; missCnt[k] = (missCnt[k] || 0) + 1; });
+      }
+      var pct = list.length ? 100 * done.length / list.length : 0;
+      var dt = new Date(d + 'T00:00:00Z');
+      return '<div class="ach-row ' + (d === sel ? 'sel' : '') + '" data-day="' + d + '"><div class="dd">' + (dt.getUTCMonth() + 1) + '/' + dt.getUTCDate() + ' ' + WD[dt.getUTCDay()] + '<small>' + (d === td ? '오늘 · 진행 중' : '') + '</small></div><div><div class="ach-bar"><i style="width:' + pct + '%;' + (d === td ? 'opacity:.5' : '') + '"></i></div>' +
+        (miss.length ? (d < td ? '<div class="miss">놓침: ' + miss.map(function (i) { return esc(i.slot + ' ' + i.t); }).join(', ') + '</div>' : '<div class="miss" style="color:var(--ink3)">남은 것: ' + miss.map(function (i) { return esc(i.t); }).join(', ') + '</div>') : '<div class="ok">✅ 전부 완료</div>') +
+        '</div><div class="nn">' + done.length + '/' + list.length + '</div></div>';
+    }).join('');
+    var rate = tot ? Math.round(100 * dn / tot) : null;
+    var top = Object.keys(missCnt).sort(function (a, b) { return missCnt[b] - missCnt[a]; }).slice(0, 4);
+    var head = '<div class="ach-top"><div><div class="tiny muted">지난 ' + finished + '일 달성률</div><div class="big">' + (rate == null ? '—' : rate + '<small>%</small>') + '</div></div><div class="tiny muted" style="text-align:right">전부 완료한 날<br><b style="font-size:17px;color:var(--ink)">' + perfect + '일</b> / ' + finished + '일</div></div>' +
+      (top.length ? '<div class="topmiss"><span class="tiny muted" style="width:100%">자주 놓친 항목</span>' + top.map(function (k) { return '<span class="pill bad">' + esc(k) + ' ' + missCnt[k] + '회</span>'; }).join('') + '</div>' : '');
+    box.innerHTML = head + '<div style="margin-top:12px;border-top:1px solid var(--line)">' + rows + '</div>';
   }
 
   /* ================= 가이드 ================= */
@@ -426,6 +495,7 @@
     $('#dLbl').innerHTML = dLabel(d) + '<small>' + (d === td ? '오늘' : d === P.addDays(td, -1) ? '어제' : d.slice(0, 4)) + '</small>';
     $('#dNext').disabled = d >= td;
     $('#logSum').innerHTML = summaryHtml(d, false);
+    ensureLogBoxes(); renderLogChecks(d); renderAchievements(d);
     var rs = recsOf(d);
     $('#tl').innerHTML = rs.length ? rs.map(function (r) {
       return '<li><span class="tm">' + esc(r.time || '—') + '</span><div><div class="tx">' + whoBadge(r.who) + esc(r.text) + '</div><div class="chips">' + chipsHtml(r) + '</div></div><button class="del" data-del="' + esc(r.id) + '" aria-label="삭제">✕</button></li>';
@@ -613,7 +683,7 @@
     $('#inp').addEventListener('keydown', function (e) { if (!touch && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
     $('#btnSend').addEventListener('click', submit);
     $('#preview').addEventListener('click', function (e) { var b = e.target.closest('[data-d]'); if (b) { state.dateOverride = b.dataset.d; renderPreview(); } });
-    $('#checks').addEventListener('click', function (e) { var c = e.target.closest('.ck'); if (c) toggleCheck(c.dataset.id, c.dataset.done === '1'); });
+    $('#checks').addEventListener('click', function (e) { var c = e.target.closest('.ck'); if (c) toggleCheck(c.dataset.id, c.dataset.done === '1', c.dataset.date); });
     $('#guides').addEventListener('click', function (e) { var b = e.target.closest('[data-g]'); if (b) openGuide(+b.dataset.g); });
     $('#todayCard').addEventListener('click', function (e) { if (e.target.id === 'goLog') { state.logDate = today(); showTab('log'); } });
     $('#tl').addEventListener('click', function (e) { var b = e.target.closest('[data-del]'); if (b) delRecord(b.dataset.del); });
